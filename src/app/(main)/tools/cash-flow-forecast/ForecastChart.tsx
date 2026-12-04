@@ -41,6 +41,8 @@ interface ForecastChartProps {
     accounts: ForecastAccountSummary[];
     threshold: number;
     showPerAccount: boolean;
+    /** Name of the main line. */
+    label?: string;
 }
 
 interface ChartRow {
@@ -101,7 +103,7 @@ function ForecastTooltip({
     );
 }
 
-export default function ForecastChart({ series, accounts, threshold, showPerAccount }: ForecastChartProps) {
+export default function ForecastChart({ series, accounts, threshold, showPerAccount, label = 'Combined' }: ForecastChartProps) {
     const data = useMemo<ChartRow[]>(
         () =>
             series.map(point => {
@@ -141,7 +143,7 @@ export default function ForecastChart({ series, accounts, threshold, showPerAcco
                         fill="var(--color-primary, #2dd4bf)"
                         fillOpacity={0.08}
                         isAnimationActive={false}
-                        name="Combined"
+                        name={label}
                         activeDot={false}
                     />
                     <Line
@@ -151,7 +153,7 @@ export default function ForecastChart({ series, accounts, threshold, showPerAcco
                         strokeWidth={2}
                         dot={false}
                         isAnimationActive={false}
-                        name="Combined"
+                        name={label}
                     />
                     {/* Per-account lines */}
                     {showPerAccount &&
