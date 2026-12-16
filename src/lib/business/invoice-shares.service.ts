@@ -1,5 +1,5 @@
 /**
- * Customer-facing share links for invoices and estimates.
+ * Public share links for invoices, estimates and purchase orders.
  *
  * A share row (gnucash_web_invoice_shares) maps a 48-hex-char random token to
  * one document in one book. The PUBLIC route /api/public/invoice/[token] and
@@ -10,7 +10,8 @@
  *
  * Estimates reuse the same table/route family: their reference is stored in
  * the invoice_guid column as `est:<id>` (estimates have integer ids, not
- * GUIDs), and the resolved payload is discriminated by `type`.
+ * GUIDs), and the resolved payload is discriminated by `type`. Purchase orders
+ * do the same as `po:<id>`; their reader is the vendor, not a customer.
  *
  * Security:
  *   - tokens are 24 random bytes (crypto), hex-encoded (48 chars)
@@ -31,9 +32,14 @@ import {
   type InvoiceDetailView,
 } from './invoice-engine';
 import type { InvoiceStatus } from './invoice-totals';
+import { getPurchaseOrderDocument } from './purchase-orders.service';
+import type { PurchaseOrderDocument } from './purchase-orders-core';
 
 /** Estimate references stored in the invoice_guid column: `est:<id>`. */
 export const ESTIMATE_REF_PREFIX = 'est:';
+
+/** Purchase order references stored in the invoice_guid column: `po:<id>`. */
+export const PURCHASE_ORDER_REF_PREFIX = 'po:';
 
 /** Share tokens are exactly 48 lowercase hex characters. */
 export const SHARE_TOKEN_RE = /^[0-9a-f]{48}$/;
@@ -53,6 +59,16 @@ export function parseEstimateShareRef(ref: string): number | null {
   if (!ref.startsWith(ESTIMATE_REF_PREFIX)) return null;
   const id = parseInt(ref.slice(ESTIMATE_REF_PREFIX.length), 10);
   return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+export function purchaseOrderShareRef(purchaseOrderId: number): string {
+  return `${PURCHASE_ORDER_REF_PREFIX}${purchaseOrderId}`;
+}
+
+/** Parse a `po:<id>` reference; null for any other kind of document. */
+export function parsePurchaseOrderShareRef(ref: string): number | null {
+  const m = /^po:([1-9]\d{0,8})$/.exec(ref);
+  return m ? Number(m[1]) : null;
 }
 
 /**
@@ -142,7 +158,11 @@ export interface PublicEstimateView {
   canRespond: boolean;
 }
 
-export type PublicShareView = PublicInvoiceView | PublicEstimateView;
+export interface PublicPurchaseOrderView extends PurchaseOrderDocument {
+  type: 'purchase_order';
+}
+
+export type PublicShareView = PublicInvoiceView | PublicEstimateView | PublicPurchaseOrderView;
 
 // ---------------------------------------------------------------------------
 // Book-membership check (GnuCash invoices carry no book column)
@@ -312,6 +332,44 @@ export async function listEstimateShares(
   estimateId: number,
 ): Promise<ShareLinkView[]> {
   return listInvoiceShares(bookGuid, estimateShareRef(estimateId));
+}
+
+/** The order's active link, created on first use so a resend carries the same URL. */
+export async function findOrCreatePurchaseOrderShare(
+  bookGuid: string,
+  purchaseOrderId: number,
+): Promise<ShareLinkView> {
+  const order = await prisma.gnucash_web_purchase_orders.findFirst({
+    where: { id: purchaseOrderId, book_guid: bookGuid },
+    select: { id: true },
+  });
+  if (!order) throw new InvoiceNotFoundError('Purchase order not found');
+
+  const ref = purchaseOrderShareRef(purchaseOrderId);
+  const existing = await prisma.gnucash_web_invoice_shares.findFirst({
+    where: { book_guid: bookGuid, invoice_guid: ref, revoked: false, expires_at: null },
+    orderBy: { created_at: 'desc' },
+  });
+  if (existing) return rowToView(existing);
+  return rowToView(await prisma.gnucash_web_invoice_shares.create({
+    data: { token: generateShareToken(), book_guid: bookGuid, invoice_guid: ref },
+  }));
+}
+
+/** Turn off every link to an order; returns how many were active. */
+export async function revokePurchaseOrderShares(
+  bookGuid: string,
+  purchaseOrderId: number,
+): Promise<number> {
+  const { count } = await prisma.gnucash_web_invoice_shares.updateMany({
+    where: {
+      book_guid: bookGuid,
+      invoice_guid: purchaseOrderShareRef(purchaseOrderId),
+      revoked: false,
+    },
+    data: { revoked: true },
+  });
+  return count;
 }
 
 // ---------------------------------------------------------------------------
@@ -560,6 +618,19 @@ export async function resolveShareToken(token: string): Promise<PublicShareView 
   const estimateId = parseEstimateShareRef(row.invoice_guid);
   if (estimateId !== null) {
     return buildPublicEstimateView(row.book_guid, estimateId);
+  }
+  const purchaseOrderId = parsePurchaseOrderShareRef(row.invoice_guid);
+  if (purchaseOrderId !== null) {
+    try {
+      return {
+        type: 'purchase_order',
+        ...(await getPurchaseOrderDocument(row.book_guid, purchaseOrderId)),
+      };
+    } catch (error) {
+      // A deleted order reads like any other dead link.
+      if (error instanceof InvoiceNotFoundError) return null;
+      throw error;
+    }
   }
   return buildPublicInvoiceView(row.book_guid, row.invoice_guid);
 }

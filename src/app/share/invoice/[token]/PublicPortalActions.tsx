@@ -78,7 +78,7 @@ export function PublicPortalActions({ token, view }: { token: string; view: Publ
     );
   }
 
-  if (!view.canRespond) return null;
+  if (view.type !== 'estimate' || !view.canRespond) return null;
   return (
     <section className="mt-4 rounded-lg border border-border bg-surface p-5 print:hidden">
       <h2 className="font-semibold text-foreground">Respond to estimate</h2>

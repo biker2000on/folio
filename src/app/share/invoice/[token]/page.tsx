@@ -3,14 +3,16 @@ import {
     resolveShareToken,
     type PublicInvoiceView,
     type PublicEstimateView,
+    type PublicPurchaseOrderView,
     type PublicLineView,
 } from '@/lib/business/invoice-shares.service';
+import { PURCHASE_ORDER_STATE_LABELS } from '@/lib/business/purchase-orders-core';
 import { PrintButton } from './PrintButton';
 import { PublicPortalActions } from './PublicPortalActions';
 import { product } from '@/lib/product';
 
 /**
- * Public customer-facing invoice/estimate page: /share/invoice/<token>
+ * Public invoice/estimate/purchase order page: /share/invoice/<token>
  *
  * Server component OUTSIDE the (main) route group — no sidebar, no session.
  * The token is resolved server-side (invoice-shares.service); invalid,
@@ -24,15 +26,19 @@ import { product } from '@/lib/product';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-    title: `Invoice — ${product.brand}`,
+    title: `Shared document — ${product.brand}`,
     robots: { index: false, follow: false },
 };
 
 const TNUM = { fontFeatureSettings: "'tnum'" } as const;
 
-function fmtAmount(n: number, currency: string): string {
+function fmtAmount(n: number, currency: string, maximumFractionDigits?: number): string {
     try {
-        return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(n);
+        return new Intl.NumberFormat('en-US', {
+            style: 'currency',
+            currency,
+            ...(maximumFractionDigits === undefined ? {} : { maximumFractionDigits }),
+        }).format(n);
     } catch {
         return `${n.toFixed(2)} ${currency}`;
     }
@@ -91,7 +97,7 @@ function LinesTable({ lines, currency }: { lines: PublicLineView[]; currency: st
                     <tr key={i} className="border-b border-border last:border-b-2 last:border-border">
                         <td className="py-2 pr-3 text-foreground">{l.description || '—'}</td>
                         <td className="py-2 pr-3 text-right font-mono text-foreground-secondary" style={TNUM}>{fmtQty(l.quantity)}</td>
-                        <td className="py-2 pr-3 text-right font-mono text-foreground-secondary" style={TNUM}>{fmtAmount(l.price, currency)}</td>
+                        <td className="py-2 pr-3 text-right font-mono text-foreground-secondary" style={TNUM}>{fmtAmount(l.price, currency, 6)}</td>
                         {showDiscount && (
                             <td className="py-2 pr-3 text-right font-mono text-foreground-secondary" style={TNUM}>
                                 {l.discount !== 0 ? `−${fmtAmount(l.discount, currency)}` : ''}
@@ -110,11 +116,14 @@ function LinesTable({ lines, currency }: { lines: PublicLineView[]; currency: st
     );
 }
 
-function BillToBlock({ billTo }: { billTo: { name: string; lines: string[]; email: string | null } | null }) {
+function BillToBlock({ billTo, label = 'Bill to' }: {
+    billTo: { name: string; lines: string[]; email: string | null } | null;
+    label?: string;
+}) {
     if (!billTo) return null;
     return (
         <div>
-            <div className="text-xs font-medium uppercase tracking-widest text-foreground-muted">Bill to</div>
+            <div className="text-xs font-medium uppercase tracking-widest text-foreground-muted">{label}</div>
             <div className="mt-1 text-sm font-semibold text-foreground">{billTo.name}</div>
             {billTo.lines.map((line, i) => (
                 <div key={i} className="text-sm text-foreground-secondary">{line}</div>
@@ -253,6 +262,75 @@ function EstimateDocument({ est }: { est: PublicEstimateView }) {
     );
 }
 
+function TextBlock({ label, text }: { label: string; text: string | null }) {
+    if (!text) return null;
+    return (
+        <div>
+            <div className="text-xs font-medium uppercase tracking-widest text-foreground-muted">{label}</div>
+            <div className="mt-1 whitespace-pre-wrap text-sm text-foreground-secondary">{text}</div>
+        </div>
+    );
+}
+
+function PurchaseOrderArticle({ po }: { po: PublicPurchaseOrderView }) {
+    // Billing progress is the buyer's bookkeeping; the vendor only needs to
+    // know whether the order stands.
+    const badge = po.state === 'cancelled'
+        ? { label: PURCHASE_ORDER_STATE_LABELS.cancelled, tone: 'negative' as const }
+        : po.state === 'draft'
+            ? { label: PURCHASE_ORDER_STATE_LABELS.draft, tone: 'neutral' as const }
+            : null;
+
+    return (
+        <article>
+            <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-6">
+                <div>
+                    {po.companyName && (
+                        <div className="text-lg font-bold text-foreground">{po.companyName}</div>
+                    )}
+                    <h1 className="mt-1 text-2xl font-bold tracking-widest text-foreground">PURCHASE ORDER</h1>
+                    {badge && <div className="mt-2"><StatusBadge label={badge.label} tone={badge.tone} /></div>}
+                </div>
+                <div className="text-right text-sm text-foreground-secondary">
+                    <div className="font-mono text-base font-bold text-foreground" style={TNUM}># {po.poNo}</div>
+                    <div className="mt-1 font-mono" style={TNUM}>Date: {po.orderDate}</div>
+                    {po.expectedDate && <div className="font-mono" style={TNUM}>Expected: {po.expectedDate}</div>}
+                </div>
+            </header>
+
+            <div className="mt-6 grid gap-6 sm:grid-cols-2 print:grid-cols-2">
+                <BillToBlock billTo={po.vendor} label="Vendor" />
+                <TextBlock label="Ship to" text={po.shipTo} />
+            </div>
+
+            <div className="mt-6">
+                <LinesTable
+                    lines={po.lines.map((l) => ({
+                        description: l.description,
+                        quantity: l.quantity,
+                        price: l.unitCost,
+                        discount: 0,
+                        tax: 0,
+                        amount: l.amount,
+                    }))}
+                    currency={po.currency}
+                />
+            </div>
+
+            <div className="mt-4 ml-auto w-full max-w-xs">
+                <TotalRow label="Total" value={fmtAmount(po.total, po.currency)} strong />
+            </div>
+
+            {(po.terms || po.notes) && (
+                <div className="mt-8 space-y-4 border-t border-border pt-4">
+                    <TextBlock label="Terms" text={po.terms} />
+                    <TextBlock label="Notes" text={po.notes} />
+                </div>
+            )}
+        </article>
+    );
+}
+
 // ---------------------------------------------------------------------------
 // Page
 // ---------------------------------------------------------------------------
@@ -262,7 +340,7 @@ export default async function PublicInvoicePage({ params }: { params: Promise<{ 
     const view = await resolveShareToken(token);
     if (!view) return <UnavailablePage />;
 
-    const docLabel = view.type === 'invoice' ? 'invoice' : 'estimate';
+    const docLabel = view.type === 'purchase_order' ? 'purchase order' : view.type;
 
     return (
         <main className="mx-auto max-w-3xl p-6 sm:p-10 print:max-w-none print:p-0">
@@ -298,7 +376,9 @@ export default async function PublicInvoicePage({ params }: { params: Promise<{ 
             <div className="rounded-lg border border-border bg-surface p-6 sm:p-10 print:rounded-none print:border-0 print:bg-white print:p-0 print:text-black">
                 {view.type === 'invoice'
                     ? <InvoiceDocument inv={view} />
-                    : <EstimateDocument est={view} />}
+                    : view.type === 'purchase_order'
+                        ? <PurchaseOrderArticle po={view} />
+                        : <EstimateDocument est={view} />}
             </div>
 
             <PublicPortalActions token={token} view={view} />

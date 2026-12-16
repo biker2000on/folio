@@ -1,4 +1,5 @@
 import { EXPENSE_REPORTS_SCHEMA_SQL, VENDOR_PORTAL_SCHEMA_SQL } from './expense-reports/schema';
+import { PURCHASE_ORDERS_SCHEMA_SQL } from './business/purchase-orders-schema';
 import { query, withDatabaseAdvisoryLock } from './db';
 import { TOOL_CONFIG_PERSONAL_INDEX_SQL } from './tool-config-schema';
 import {
@@ -3076,6 +3077,7 @@ async function createExtensionTables() {
         await query(documentVaultTagsDDL);
         await query(invoiceSharesDDL);
         await query(estimatesTablesDDL);
+        await query(PURCHASE_ORDERS_SCHEMA_SQL);
         await query(dunningTablesDDL);
         await query(timeEntriesTableDDL);
         await query(bookSettingsTableDDL);

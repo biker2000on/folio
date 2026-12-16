@@ -266,6 +266,18 @@ Covers work landed since 0.23.2.0 (2026-07-29).
 
 ### Added
 
+- **Purchase orders** (Business → Documents → Purchase Orders): order from a
+  vendor with line items, an expected date and a ship-to address, then send a
+  private link or print it. Turn an order into a draft vendor bill all at once
+  or in parts; each line tracks how much has been billed, the list shows what
+  is still to be billed, and bills link back to their order. Deleting a draft
+  bill makes its quantities billable again. Numbering continues your own
+  sequence (2041 → 2042, or PO-0001 for a new book). Orders never touch the
+  ledger; only the posted bill does.
+- The menu highlights the right Business section on detail pages (a bill, a job,
+  a purchase order) instead of always the Business Dashboard.
+- Bill lines can now be assigned to asset accounts as well as expenses, so
+  stock and equipment purchases land on the balance sheet.
 - **Contractor portal** (Vendors → edit a vendor → Contractor portal): give a
   contractor a private, read-only page (`/share/vendor/<token>`) showing only
   the payments you made them — date, amount, reference, method (Bank / Card /

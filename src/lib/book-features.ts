@@ -34,7 +34,7 @@ export interface BookFeatureModule {
 export const BOOK_FEATURE_MODULES: BookFeatureModule[] = [
     { key: 'customers', label: 'Customers & Jobs', description: 'Customer records, jobs, and per-customer sales reporting.' },
     { key: 'invoicing', label: 'Invoicing', description: 'Invoices, recurring invoices, and accounts receivable.' },
-    { key: 'bills', label: 'Vendors & Bills', description: 'Vendor records, bills, and accounts payable.' },
+    { key: 'bills', label: 'Vendors & Bills', description: 'Vendor records, purchase orders, bills, and accounts payable.' },
     { key: 'employees', label: 'Employees & Vouchers', description: 'Employee records and expense-voucher reimbursement.' },
     { key: 'inventory', label: 'Inventory', description: 'SKUs, locations, valuation, and COGS postings.' },
     { key: 'sales_tax', label: 'Sales Tax', description: 'Tax tables and the collected-tax filing report.' },
@@ -117,6 +117,7 @@ export const FEATURE_ID_TO_MODULE: Record<string, BookFeatureKey | BookFeatureKe
     'biz-recurring': 'invoicing',
     'biz-vendors': 'bills',
     'biz-bills': 'bills',
+    'biz-purchase-orders': 'bills',
     'rpt-expenses-by-vendor': 'bills',
     'biz-employees': 'employees',
     'biz-vouchers': 'employees',

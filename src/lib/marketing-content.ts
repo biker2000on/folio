@@ -264,6 +264,7 @@ export const FEATURE_PAGES: FeaturePage[] = [
                 lead: 'The business pack now reaches collections, profitability, compliance, people, and close.',
                 items: [
                     { name: 'Payment links & client portal', description: 'Public invoices accept configured payments, show history, and let clients accept or decline estimates.' },
+                    { name: 'Purchase orders', description: 'Send vendors an order, see what is still open, and bill it in one go or in parts. Each bill links back to its order.' },
                     { name: 'Job profitability', description: 'Invoice revenue, collections, labor, WIP, vendor and linked costs produce live gross margin and operational alerts.' },
                     { name: 'Receipt-backed reimbursements', description: 'Employees submit evidence; approvers preview approval or rejection and create draft vouchers.' },
                     { name: 'Rental portfolio', description: 'Properties, units, tenants, leases, rent roll, deposits, late fees, renewals, and statements sit above Schedule E.' },

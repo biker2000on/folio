@@ -50,6 +50,7 @@ A self-hosted personal and small-business finance platform with full double-entr
 
 **Business Operations**
 - Job profitability combining invoiced revenue, collections, labor cost, WIP, linked expenses, gross profit, and margin alerts
+- Purchase orders with your own numbering, a vendor link and printable copy, partial billing into draft vendor bills, and open-order tracking
 - Employee receipt reimbursement with submitted, approved, voucher-posted, and rejected states
 - Stripe payment links and signed webhook posting for invoice payments and processing fees; public customers can also review payment history and accept or decline estimates
 

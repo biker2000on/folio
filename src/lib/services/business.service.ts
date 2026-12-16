@@ -701,9 +701,9 @@ export async function updateVendor(
   return getVendor(bookGuid, guid);
 }
 
-/** True when any jobs or invoices reference this vendor. */
+/** True when any jobs, invoices or purchase orders reference this vendor. */
 async function vendorIsReferenced(guid: string): Promise<boolean> {
-  const [jobs, invoices] = await Promise.all([
+  const [jobs, invoices, purchaseOrders] = await Promise.all([
     prisma.jobs.count({ where: { owner_type: OWNER_TYPE_VENDOR, owner_guid: guid } }),
     prisma.invoices.count({
       where: {
@@ -713,8 +713,9 @@ async function vendorIsReferenced(guid: string): Promise<boolean> {
         ],
       },
     }),
+    prisma.gnucash_web_purchase_orders.count({ where: { vendor_guid: guid } }),
   ]);
-  return jobs + invoices > 0;
+  return jobs + invoices + purchaseOrders > 0;
 }
 
 export async function deleteVendor(bookGuid: string, guid: string): Promise<DeleteResult | null> {

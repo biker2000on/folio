@@ -993,6 +993,14 @@ async function createEntryRows(
 export async function createInvoice(
   bookGuid: string,
   input: CreateInvoiceInput,
+  options: {
+    /**
+     * Runs in the same transaction, after the document and its entries exist.
+     * Throwing rolls the document back, so a source record (a purchase order)
+     * and the bill made from it can never disagree.
+     */
+    onCreated?: (tx: PrismaTx, invoiceGuid: string) => Promise<void>;
+  } = {},
 ): Promise<InvoiceDetailView> {
   const guid = generateGuid();
   await prisma.$transaction(async (tx) => {
@@ -1056,6 +1064,7 @@ export async function createInvoice(
     await recordEntityOwnership('invoice', guid, bookGuid, ownershipClient(tx));
 
     await createEntryRows(tx, guid, kind, input.entries, dateOpened);
+    await options.onCreated?.(tx, guid);
   });
 
   const view = await getInvoiceWithStatus(bookGuid, guid);

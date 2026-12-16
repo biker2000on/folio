@@ -287,8 +287,12 @@ function resolveActiveChildHref(
         return cPath === pathname && !cQuery;
     });
     if (plain) return plain.href;
-    // 3. Nested route (e.g. /business/invoices/{guid}) highlights its base child.
-    const nested = children.find((c) => pathname.startsWith(c.href.split('?')[0] + '/'));
+    // 3. Nested route (e.g. /business/invoices/{guid}) highlights its base child:
+    // the longest match, since a section's own page (/business) prefixes them all.
+    const base = (c: { href: string }) => c.href.split('?')[0];
+    const nested = children
+        .filter((c) => pathname.startsWith(base(c) + '/'))
+        .sort((a, b) => base(b).length - base(a).length)[0];
     return nested?.href ?? null;
 }
 

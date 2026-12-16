@@ -291,6 +291,32 @@ export const GUIDE_PAGES: DocPage[] = [
     ],
   },
   {
+    slug: 'purchase-orders',
+    title: 'How to order from a vendor and bill the order',
+    summary: 'Create a purchase order, send it, turn it into one or more bills, and receive stock.',
+    kind: 'guide',
+    readTime: '5 min',
+    sections: [
+      {
+        heading: 'Steps',
+        steps: [
+          'Open Business → Purchase Orders and create an order. Leave the number blank to continue your own sequence.',
+          'Give each line the expense or asset account it belongs to. Choosing an inventory item fills in its inventory asset account and average cost.',
+          'Copy the vendor link or print the order, send it yourself, and mark it as sent.',
+          'When the vendor bills you, choose Create bill and enter the quantities on their bill. The rest stays open for the next one.',
+          'Check the draft bill, add sales tax if there is any, and post it. Receive stock from the posted bill.',
+          'Close an order when the remaining quantities will never arrive.',
+        ],
+      },
+      {
+        heading: 'What to know',
+        paragraphs: [
+          'Orders never change your ledger; only the posted bill does. Deleting a draft bill makes its quantities billable again. An order with a bill can be closed but not cancelled or deleted.',
+        ],
+      },
+    ],
+  },
+  {
     slug: 'investment-tax-review',
     title: 'How to review investments before making a tax-sensitive trade',
     summary: 'Validate lots and prices, identify opportunities, and inspect the tax consequence before trading.',

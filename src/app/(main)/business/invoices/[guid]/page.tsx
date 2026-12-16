@@ -11,6 +11,7 @@ import { OwnerSelector, type OwnerDTO } from '@/components/business/OwnerSelecto
 import { PaymentModal } from '@/components/business/PaymentModal';
 import { InvoiceFulfillmentSection } from '@/components/business/InvoiceFulfillmentSection';
 import { BillReceivingSection } from '@/components/business/BillReceivingSection';
+import { BillPurchaseOrderLink } from '@/components/business/BillPurchaseOrderLink';
 import { useToast } from '@/contexts/ToastContext';
 import { useCurrentUser, READONLY_TOOLTIP } from '@/hooks/useCurrentUser';
 import { useAccounts } from '@/lib/hooks/useAccounts';
@@ -132,7 +133,8 @@ function InvoiceDetailContent() {
     const isDraft = isNew || !invoice?.posted;
     const singular = kind === 'invoice' ? 'Invoice' : 'Bill';
     const ownerKind = kind === 'invoice' ? 'customer' as const : 'vendor' as const;
-    const entryAccountTypes = kind === 'invoice' ? ['INCOME'] : ['EXPENSE'];
+    // Bills may also debit an asset: stock and equipment are bought onto the balance sheet.
+    const entryAccountTypes = kind === 'invoice' ? ['INCOME'] : ['EXPENSE', 'ASSET'];
 
     const currency = invoice
         ? (currencyByGuid[invoice.currencyGuid] ?? 'USD')
@@ -1363,6 +1365,8 @@ function InvoiceDetailContent() {
                     }))}
                 />
             )}
+
+            {invoice && invoice.type === 'bill' && <BillPurchaseOrderLink billGuid={invoice.guid} />}
 
             {/* Inventory receiving (posted vendor bills only) */}
             {!isDraft && invoice && invoice.type === 'bill' && (

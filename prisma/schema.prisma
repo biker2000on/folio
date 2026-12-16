@@ -1602,6 +1602,64 @@ model gnucash_web_estimate_lines {
   @@map("gnucash_web_estimate_lines")
 }
 
+/// Purchase orders (src/lib/business/purchase-orders.service.ts). How much is
+/// billed is derived from the bill_lines whose bill still exists.
+model gnucash_web_purchase_orders {
+  id            Int       @id @default(autoincrement())
+  book_guid     String    @db.VarChar(32)
+  po_no         String    @db.VarChar(50)
+  vendor_guid   String    @db.VarChar(32)
+  order_date    DateTime  @db.Date
+  expected_date DateTime? @db.Date
+  /// draft | sent | closed | cancelled
+  status        String    @default("draft") @db.VarChar(20)
+  ship_to       String?   @db.Text
+  terms         String?   @db.Text
+  notes         String?   @db.Text
+  internal_memo String?   @db.Text
+  created_at    DateTime  @default(now())
+  updated_at    DateTime  @default(now())
+
+  lines gnucash_web_purchase_order_lines[]
+
+  @@unique([book_guid, po_no], map: "idx_purchase_orders_book_no")
+  @@index([vendor_guid], map: "idx_purchase_orders_vendor")
+  @@map("gnucash_web_purchase_orders")
+}
+
+model gnucash_web_purchase_order_lines {
+  id                Int     @id @default(autoincrement())
+  purchase_order_id Int
+  /// gnucash_web_inventory_items.id; that table is raw SQL only, so no relation
+  item_id           Int?
+  description       String? @db.Text
+  quantity          Decimal @default(1) @db.Decimal(18, 4)
+  unit_cost         Decimal @default(0) @db.Decimal(18, 6)
+  account_guid      String? @db.VarChar(32)
+  sort_order        Int     @default(0)
+
+  purchase_order gnucash_web_purchase_orders             @relation(fields: [purchase_order_id], references: [id], onDelete: Cascade)
+  bill_lines     gnucash_web_purchase_order_bill_lines[]
+
+  @@index([purchase_order_id], map: "idx_purchase_order_lines_order")
+  @@map("gnucash_web_purchase_order_lines")
+}
+
+model gnucash_web_purchase_order_bill_lines {
+  id         Int      @id @default(autoincrement())
+  line_id    Int
+  /// Native invoices.guid; no foreign key because GnuCash owns that table
+  bill_guid  String   @db.VarChar(32)
+  quantity   Decimal  @db.Decimal(18, 4)
+  created_at DateTime @default(now())
+
+  line gnucash_web_purchase_order_lines @relation(fields: [line_id], references: [id], onDelete: Cascade)
+
+  @@index([line_id], map: "idx_purchase_order_bill_lines_line")
+  @@index([bill_guid], map: "idx_purchase_order_bill_lines_bill")
+  @@map("gnucash_web_purchase_order_bill_lines")
+}
+
 // Dunning (payment reminders): per-book settings, send log, per-invoice opt-out.
 model gnucash_web_dunning_settings {
   book_guid     String   @id @db.VarChar(32)

@@ -61,6 +61,7 @@ export const COVERED_BOOK_GUID_MODELS = [
     'gnucash_web_meetings',
     'gnucash_web_invoice_shares',
     'gnucash_web_estimates',
+    'gnucash_web_purchase_orders',
     'gnucash_web_dunning_settings',
     'gnucash_web_dunning_log',
     'gnucash_web_dunning_optout',
@@ -364,6 +365,9 @@ export async function deleteBookExtensionRows(
             where: { estimate: { book_guid: bookGuid } },
         }),
         db.gnucash_web_estimates.deleteMany({ where: { book_guid: bookGuid } }),
+
+        // Purchase orders (lines and bill links cascade)
+        db.gnucash_web_purchase_orders.deleteMany({ where: { book_guid: bookGuid } }),
 
         // Funds (account_funds junction → funds)
         db.gnucash_web_account_funds.deleteMany({
