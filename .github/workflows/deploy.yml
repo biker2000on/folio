@@ -211,15 +211,28 @@ jobs:
       - name: Run Prisma deadlock oracle proof
         run: npm run test:prisma-deadlock-oracle
 
-  # Builds and pushes the image while the checks run, tagged ONLY with the
-  # commit sha. Production pulls `latest`, so a candidate from a commit whose
-  # checks later fail is inert; `deploy` promotes it only after every check
-  # has passed.
+  # Builds the image while the checks run, once per architecture on a native
+  # runner: amd64 on the standard runner, arm64 on GitHub's free arm64 runner
+  # for public repositories (Raspberry Pi 4/5, Apple-silicon Docker, Ampere and
+  # Graviton hosts). Native rather than QEMU because emulating `next build`
+  # takes many times longer than building it. Each leg pushes its image by
+  # digest only, with no tag, so nothing is addressable until `image-manifest`
+  # joins the two; a leg that fails leaves no half-published candidate.
   image:
     # Pull requests stop at the checks. Publishing an image, advancing the
     # deploy pointer and probing production are all push-to-main actions.
     if: github.event_name == 'push'
-    runs-on: ubuntu-latest
+    strategy:
+      # One architecture failing fails the candidate: `latest` should never
+      # move for one platform and not the other.
+      fail-fast: true
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-latest
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
       packages: write
@@ -227,6 +240,81 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # "linux/arm64" -> "linux-arm64" for artifact names and cache scopes,
+      # which cannot contain a slash.
+      - name: Name the platform
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: echo "PLATFORM_PAIR=${PLATFORM//\//-}" >> "$GITHUB_ENV"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Labels only here; the tags are applied once, to the joined manifest.
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+
+      - name: Build and push image by digest
+        id: build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            APP_REVISION=${{ github.sha }}
+          outputs: type=image,name=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
+          # A cache scope per architecture: the two legs would otherwise
+          # overwrite each other's layers in the shared gha cache.
+          cache-from: type=gha,scope=${{ env.PLATFORM_PAIR }}
+          cache-to: type=gha,mode=max,scope=${{ env.PLATFORM_PAIR }}
+
+      - name: Record the digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          mkdir -p "${{ runner.temp }}/digests"
+          touch "${{ runner.temp }}/digests/${DIGEST#sha256:}"
+
+      - name: Upload the digest
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: digests-${{ env.PLATFORM_PAIR }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  # Joins the per-architecture digests into one multi-platform manifest,
+  # tagged ONLY with the commit sha exactly as before. Production pulls
+  # `latest`, so a candidate from a commit whose checks later fail is inert;
+  # `deploy` promotes it only after every check has passed, and a Docker
+  # client pulling it picks its own architecture.
+  image-manifest:
+    needs: [image]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Download the digests
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: ${{ runner.temp }}/digests
+          pattern: digests-*
+          merge-multiple: true
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
@@ -247,20 +335,27 @@ jobs:
             type=raw,value=${{ github.sha }}
             type=sha,prefix=
 
-      - name: Build and push Docker image
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
-        with:
-          context: .
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          build-args: |
-            APP_REVISION=${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+      - name: Create the multi-platform manifest
+        working-directory: ${{ runner.temp }}/digests
+        run: |
+          docker buildx imagetools create \
+            $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
+            $(printf '${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@sha256:%s ' *)
+
+      # Fails the run if either architecture is missing from what was pushed.
+      - name: Verify both architectures are present
+        env:
+          IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
+        run: |
+          docker buildx imagetools inspect "$IMAGE"
+          for arch in amd64 arm64; do
+            docker buildx imagetools inspect "$IMAGE" --format '{{json .Manifest}}' \
+              | jq -e --arg a "$arch" '[.manifests[].platform.architecture] | index($a)' >/dev/null \
+              || { echo "::error::$arch is missing from $IMAGE"; exit 1; }
+          done
 
   deploy:
-    needs: [checks, unit-tests, integration-tests, image]
+    needs: [checks, unit-tests, integration-tests, image-manifest]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
